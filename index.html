@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arduino Uno RC Car Simulator</title>
+  <style>
+    :root {
+      --bg-base: #0a0d12;
+      --bg-panel: #121821;
+      --bg-panel-alt: #18202c;
+      --border: #253142;
+      --text-main: #e8eef7;
+      --text-muted: #8b9bb4;
+      --accent-cyan: #22d3ee;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --accent-blue: #3b82f6;
+      --radius: 14px;
+      --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at top, #131c2b 0%, var(--bg-base) 60%);
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.45;
+      padding: 16px;
+    }
+
+    .app {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #06b6d4, #2563eb);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-base);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-panel-alt);
+      color: var(--accent-cyan);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Views */
+    .view {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* Main Simulator Grid */
+    .sim-grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .sim-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    .card-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .status-pill {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--accent-green);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .status-pill.braking {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--accent-red);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .status-pill.lock {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    /* Canvas Wrapper */
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #0d1219;
+      overflow: hidden;
+    }
+
+    @media (max-width: 600px) {
+      .canvas-wrap {
+        aspect-ratio: 4 / 3;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+
+    .hud-badge {
+      background: rgba(10, 13, 18, 0.75);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-main);
+    }
+
+    .hud-badge span {
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .reset-btn {
+      pointer-events: auto;
+      background: rgba(18, 24, 33, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .reset-btn:hover {
+      background: #233044;
+    }
+
+    /* Controls Deck */
+    .controls-deck {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 14px;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      background: var(--bg-panel-alt);
+    }
+
+    @media (max-width: 600px) {
+      .controls-deck {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      min-width: 82px;
+      min-height: 62px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid #304056;
+      background: linear-gradient(180deg, #1d2736 0%, #141b26 100%);
+      color: var(--text-main);
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      box-shadow: 0 5px 0 #0a0f16, 0 8px 16px rgba(0, 0, 0, 0.35);
+      transition: transform 0.06s ease, box-shadow 0.06s ease, border-color 0.12s ease;
+    }
+
+    .ctrl-btn .label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .ctrl-btn .sub {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .ctrl-btn.pressed,
+    .ctrl-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #0a0f16, 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .ctrl-btn.accel.pressed {
+      border-color: var(--accent-green);
+      background: linear-gradient(180deg, #065f46 0%, #064e3b 100%);
+      color: #ecfdf5;
+    }
+
+    .ctrl-btn.brake.pressed {
+      border-color: var(--accent-red);
+      background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+      color: #fef2f2;
+    }
+
+    .ctrl-btn.reverse.pressed {
+      border-color: var(--accent-amber);
+      background: linear-gradient(180deg, #92400e 0%, #78350f 100%);
+      color: #fffbeb;
+    }
+
+    .ctrl-btn.steer.pressed {
+      border-color: var(--accent-cyan);
+      background: linear-gradient(180deg, #155e75 0%, #164e63 100%);
+      color: #ecfeff;
+    }
+
+    .ctrl-btn.light.mode-dim {
+      border-color: #eab308;
+      background: linear-gradient(180deg, #713f12 0%, #422006 100%);
+      color: #fef9c3;
+    }
+
+    .ctrl-btn.light.mode-bright {
+      border-color: #fef08a;
+      background: linear-gradient(180deg, #ca8a04 0%, #854d0e 100%);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #0a0f16, 0 0 20px rgba(250, 204, 21, 0.35);
+    }
+
+    .kbd-hint {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      padding: 8px 16px 12px;
+      background: var(--bg-panel-alt);
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    kbd {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--text-main);
+    }
+
+    /* Telemetry Panel */
+    .telemetry-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .gauge-box {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .gauge-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .gauge-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .gauge-val {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    .bar-track {
+      position: relative;
+      height: 12px;
+      background: #1a2332;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-center-line {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.35);
+      z-index: 2;
+    }
+
+    .bar-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      transition: width 0.04s linear, left 0.04s linear;
+    }
+
+    .bar-scale {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    .tel-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .mini-card {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+    }
+
+    .mini-card .k {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .mini-card .v {
+      font-family: var(--font-mono);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .pin-states {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pin-chip {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #1a2332;
+      color: var(--text-muted);
+      border: 1px solid #283548;
+    }
+
+    .pin-chip.high {
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--accent-green);
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+
+    .light-indicator {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #273244;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .constants-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .constants-list strong {
+      color: var(--text-main);
+    }
+
+    /* Code & Pinout View */
+    .code-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .code-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .copy-btn {
+      background: var(--accent-blue);
+      color: #fff;
+      border: none;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      opacity: 0.9;
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px;
+      background: #080b10;
+      color: #cfe0f5;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      line-height: 1.5;
+      overflow-x: auto;
+      max-height: 640px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    td code {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      background: var(--bg-base);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--accent-cyan);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="6" width="16" height="12" rx="3"></rect>
+            <path d="M8 6V4M16 6V4M8 18v2M16 18v2"></path>
+            <circle cx="9" cy="12" r="1.5" fill="white"></circle>
+            <circle cx="15" cy="12" r="1.5" fill="white"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1>Arduino Uno RC Car Simulator</h1>
+          <p>Live 20 ms ramping physics, PWM lights &amp; flashable C++ sketch</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="sim" role="tab" aria-selected="true">Simulator &amp; Controls</button>
+        <button class="tab-btn" data-tab="code" role="tab" aria-selected="false">Arduino C++ &amp; Pinout</button>
+      </div>
+    </header>
+
+    <!-- SIMULATOR VIEW -->
+    <section id="view-sim" class="view active">
+      <div class="sim-grid">
+        <!-- Left: Canvas + Tactile Controls -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">2D Top-Down Test Track</span>
+            <span id="status-pill" class="status-pill">IDLE</span>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="trackCanvas"></canvas>
+            <div class="canvas-overlay">
+              <div class="hud-badge">
+                GEAR: <span id="hud-gear">N</span> &nbsp;|&nbsp;
+                LOOP: <span>20 ms</span>
+              </div>
+              <button id="resetPosBtn" class="reset-btn" type="button">Reset Car</button>
+            </div>
+          </div>
+
+          <div class="controls-deck">
+            <!-- Left Cluster: Steering -->
+            <div class="btn-group">
+              <button id="btn-left" class="ctrl-btn steer" type="button">
+                <span class="label">LEFT</span>
+                <span class="sub">A3 • A/←</span>
+              </button>
+              <button id="btn-right" class="ctrl-btn steer" type="button">
+                <span class="label">RIGHT</span>
+                <span class="sub">A4 • D/→</span>
+              </button>
+            </div>
+
+            <!-- Center Cluster: Lights -->
+            <div class="btn-group">
+              <button id="btn-light" class="ctrl-btn light" type="button">
+                <span class="label">LIGHTS</span>
+                <span id="light-btn-sub" class="sub">OFF • L</span>
+              </button>
+            </div>
+
+            <!-- Right Cluster: Accel / Brake / Reverse -->
+            <div class="btn-group">
+              <button id="btn-reverse" class="ctrl-btn reverse" type="button">
+                <span class="label">REV</span>
+                <span class="sub">A2 • R</span>
+              </button>
+              <button id="btn-brake" class="ctrl-btn brake" type="button">
+                <span class="label">BRAKE</span>
+                <span class="sub">A1 • S/↓</span>
+              </button>
+              <button id="btn-accel" class="ctrl-btn accel" type="button">
+                <span class="label">ACCEL</span>
+                <span class="sub">A0 • W/↑</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="kbd-hint">
+            Keyboard: <kbd>W</kbd>/<kbd>↑</kbd> Accel &nbsp;•&nbsp;
+            <kbd>S</kbd>/<kbd>↓</kbd> Brake &nbsp;•&nbsp;
+            <kbd>R</kbd> Reverse (hold) &nbsp;•&nbsp;
+            <kbd>A</kbd>/<kbd>←</kbd> Left &nbsp;•&nbsp;
+            <kbd>D</kbd>/<kbd>→</kbd> Right &nbsp;•&nbsp;
+            <kbd>L</kbd> Cycle Headlights
+          </div>
+        </div>
+
+        <!-- Right: Live Arduino Telemetry -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Live Uno Telemetry</span>
+            <span id="lock-badge" style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted);">50 Hz tick</span>
+          </div>
+
+          <div class="telemetry-body">
+            <!-- Throttle Bar -->
+            <div class="gauge-box">
+              <div class="gauge-top">
+                <span class="gauge-label">Signed Throttle (Ramped)</span>
+                <span id="tel-throttle" class="gauge-val">0%</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-center-line"></div>
+                <div id="throttle-bar" class="bar-fill" style="left:50%;width:0%;background:var(--accent-cyan);"></div>
+              </div>
+              <div class="bar-scale">
+                <span>-100% REV</span>
+                <span>0%</span>
+                <span>+100% FWD</span>
+              </div>
+            </div>
+
+            <!-- Motor A & B -->
+            <div class="tel-grid">
+              <div class="mini-card">
+                <div class="k">Motor A (Pin 3 PWM)</div>
+                <div id="tel-ma-pwm" class="v">0 / 255</div>
+                <div class="pin-states">
+                  <span id="pin-ma-in1" class="pin-chip">D2 IN1: LOW</span>
+                  <span id="pin-ma-in2" class="pin-chip">D4 IN2: LOW</span>
+                </div>
+              </div>
+
+              <div class="mini-card">
+                <div class="k">Motor B (Pin 5 PWM)</div>
+                <div id="tel-mb-pwm" class="v">0 / 255</div>
+                <div class="pin-states">
+                  <span id="pin-mb-in1" class="pin-chip">D7 IN1: LOW</span>
+                  <span id="pin-mb-in2" class="pin-chip">D8 IN2: LOW</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Steering & Lights -->
+            <div class="tel-grid">
+              <div class="mini-card">
+                <div class="k">Steering Servo (Pin 9)</div>
+                <div id="tel-servo" class="v">90° (CENTER)</div>
+                <div class="pin-states">
+                  <span class="pin-chip">Timer1 Servo.h</span>
+                </div>
+              </div>
+
+              <div class="mini-card">
+                <div class="k">Lighting PWM</div>
+                <div class="v" style="font-size:0.86rem;line-height:1.6;">
+                  <div><span id="dot-head" class="light-indicator"></span>Head (D6): <span id="tel-head">0%</span></div>
+                  <div><span id="dot-brake" class="light-indicator"></span>Brake (D11): <span id="tel-brake">0%</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Constants matching C++ sketch -->
+            <div>
+              <div class="gauge-label" style="margin-bottom:6px;">Sketch Constants (Active)</div>
+              <div class="constants-list">
+                <div>THROTTLE_PERCENT: <strong>65%</strong></div>
+                <div>REVERSE_PERCENT: <strong>45%</strong></div>
+                <div>ACCEL_STEP: <strong>+3 / tick</strong></div>
+                <div>DECEL_STEP: <strong>2 / tick</strong></div>
+                <div>BRAKE_STEP: <strong>8 / tick</strong></div>
+                <div>ZERO_CROSS_PAUSE: <strong>60 ms</strong></div>
+                <div>BRAKE_COAST_MS: <strong>350 ms</strong></div>
+                <div>LOOP_DELAY_MS: <strong>20 ms</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CODE & PINOUT VIEW -->
+    <section id="view-code" class="view">
+      <div class="code-grid">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">rc_car.ino (Arduino Uno C++)</span>
+            <button id="copyCodeBtn" class="copy-btn" type="button">Copy Code</button>
+          </div>
+          <pre><code id="arduinoCodeBlock"></code></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Arduino Uno Pinout Mapping</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Function</th>
+                  <th>Uno Pin</th>
+                  <th>Mode</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Accel Button</td><td><code>A0</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Brake Button</td><td><code>A1</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Reverse Button</td><td><code>A2</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Left Button</td><td><code>A3</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Right Button</td><td><code>A4</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Light Button</td><td><code>A5</code></td><td>INPUT_PULLUP</td></tr>
+                <tr><td>Motor A IN1</td><td><code>D2</code></td><td>OUTPUT</td></tr>
+                <tr><td>Motor A PWM</td><td><code>D3</code></td><td>analogWrite()</td></tr>
+                <tr><td>Motor A IN2</td><td><code>D4</code></td><td>OUTPUT</td></tr>
+                <tr><td>Motor B PWM</td><td><code>D5</code></td><td>analogWrite()</td></tr>
+                <tr><td>Headlights PWM</td><td><code>D6</code></td><td>analogWrite()</td></tr>
+                <tr><td>Motor B IN1</td><td><code>D7</code></td><td>OUTPUT</td></tr>
+                <tr><td>Motor B IN2</td><td><code>D8</code></td><td>OUTPUT</td></tr>
+                <tr><td>Steering Servo</td><td><code>D9</code></td><td>Servo.h (Timer1)</td></tr>
+                <tr><td>Brake Lights PWM</td><td><code>D11</code></td><td>analogWrite()</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="padding:14px 16px;font-size:0.78rem;color:var(--text-muted);border-top:1px solid var(--border);">
+            <strong>Note:</strong> On Arduino Uno, <code>Servo.h</code> uses Timer1, which disables hardware PWM on pins <code>D9</code> and <code>D10</code>. All motor and light PWM channels are routed to <code>D3</code>, <code>D5</code>, <code>D6</code>, and <code>D11</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Exact Arduino Uno Sketch Code (for Display & Copy)
+    // =========================================================================
+    const ARDUINO_SKETCH = `#include <Arduino.h>
+#include <Servo.h>
+
+// Example pins for Arduino Uno; verify your wiring and motor driver.
+constexpr uint8_t ACCEL_PIN = A0;
+constexpr uint8_t BRAKE_PIN = A1;
+constexpr uint8_t REVERSE_PIN = A2;
+constexpr uint8_t LEFT_PIN = A3;
+constexpr uint8_t RIGHT_PIN = A4;
+constexpr uint8_t LIGHT_BUTTON_PIN = A5;
+
+constexpr uint8_t MOTOR_A_IN1 = 2;
+constexpr uint8_t MOTOR_A_IN2 = 4;
+constexpr uint8_t MOTOR_A_PWM = 3;   // PWM
+
+constexpr uint8_t MOTOR_B_IN1 = 7;
+constexpr uint8_t MOTOR_B_IN2 = 8;
+constexpr uint8_t MOTOR_B_PWM = 5;   // PWM
+
+constexpr uint8_t STEERING_SERVO_PIN = 9;     // Timer1 Servo (disables PWM on 9 & 10)
+constexpr uint8_t HEADLIGHT_PWM_PIN = 6;      // PWM
+constexpr uint8_t BRAKE_LIGHT_PWM_PIN = 11;   // PWM
+
+constexpr int THROTTLE_PERCENT = 65;
+constexpr int REVERSE_THROTTLE_PERCENT = 45;
+constexpr int STEERING_CENTER = 90;
+constexpr int STEERING_LEFT = 55;
+constexpr int STEERING_RIGHT = 125;
+
+// Ramping tuning (percent per 20 ms tick)
+constexpr unsigned long LOOP_DELAY_MS = 20;
+constexpr int ACCEL_STEP = 3;
+constexpr int DECEL_STEP = 2;
+constexpr int BRAKE_STEP = 8;
+constexpr unsigned long ZERO_CROSS_PAUSE_MS = 60;
+
+constexpr int LIGHT_DIM_PERCENT = 20;
+constexpr int LIGHT_BRIGHT_PERCENT = 100;
+constexpr int LIGHT_MODES[] = {0, LIGHT_DIM_PERCENT, LIGHT_BRIGHT_PERCENT};
+constexpr size_t NUM_LIGHT_MODES = sizeof(LIGHT_MODES) / sizeof(LIGHT_MODES[0]);
+
+constexpr int BRAKE_LIGHT_PERCENT = 100;
+constexpr unsigned long BRAKE_COAST_MS = 350;
+constexpr unsigned long DEBOUNCE_MS = 30;
+
+struct Button {
+  uint8_t pin;
+  uint8_t rawState;
+  uint8_t stableState;
+  unsigned long rawChangedAt;
+
+  void begin(uint8_t gpio) {
+    pin = gpio;
+    pinMode(pin, INPUT_PULLUP);
+    rawState = digitalRead(pin);
+    stableState = rawState;
+    rawChangedAt = millis();
+  }
+
+  void update(bool &isPressed, bool &justPressed) {
+    const unsigned long now = millis();
+    const uint8_t raw = digitalRead(pin);
+    justPressed = false;
+
+    if (raw != rawState) {
+      rawState = raw;
+      rawChangedAt = now;
+    }
+
+    if (raw != stableState && (now - rawChangedAt) >= DEBOUNCE_MS) {
+      stableState = raw;
+      justPressed = (stableState == LOW);
+    }
+
+    isPressed = (stableState == LOW);
+  }
+};
+
+struct DriveMotor {
+  uint8_t in1;
+  uint8_t in2;
+  uint8_t pwmPin;
+  bool reversedWiring;
+
+  void begin(uint8_t i1, uint8_t i2, uint8_t pwm, bool reversed = false) {
+    in1 = i1;
+    in2 = i2;
+    pwmPin = pwm;
+    reversedWiring = reversed;
+    pinMode(in1, OUTPUT);
+    pinMode(in2, OUTPUT);
+    pinMode(pwmPin, OUTPUT);
+    stop();
+  }
+
+  void setDutyPercent(int percent) const {
+    percent = constrain(percent, 0, 100);
+    const int duty = (percent * 255) / 100;
+    analogWrite(pwmPin, duty);
+  }
+
+  void forward(int percent) const {
+    if (reversedWiring) {
+      digitalWrite(in1, LOW);
+      digitalWrite(in2, HIGH);
+    } else {
+      digitalWrite(in1, HIGH);
+      digitalWrite(in2, LOW);
+    }
+    setDutyPercent(percent);
+  }
+
+  void reverse(int percent) const {
+    if (reversedWiring) {
+      digitalWrite(in1, HIGH);
+      digitalWrite(in2, LOW);
+    } else {
+      digitalWrite(in1, LOW);
+      digitalWrite(in2, HIGH);
+    }
+    setDutyPercent(percent);
+  }
+
+  void stop() const {
+    analogWrite(pwmPin, 0);
+    digitalWrite(in1, LOW);
+    digitalWrite(in2, LOW);
+  }
+};
+
+void setPwmPercent(uint8_t pin, int percent) {
+  percent = constrain(percent, 0, 100);
+  analogWrite(pin, (percent * 255) / 100);
+}
+
+int stepToward(int current, int target, int step) {
+  if (current < target) return min(target, current + step);
+  if (current > target) return max(target, current - step);
+  return target;
+}
+
+void applyThrottle(const DriveMotor &motorA, const DriveMotor &motorB, int throttle) {
+  if (throttle > 0) {
+    motorA.forward(throttle);
+    motorB.forward(throttle);
+  } else if (throttle < 0) {
+    const int mag = -throttle;
+    motorA.reverse(mag);
+    motorB.reverse(mag);
+  } else {
+    motorA.stop();
+    motorB.stop();
+  }
+}
+
+Button accelButton, brakeButton, reverseButton, leftButton, rightButton, lightButton;
+DriveMotor motorA, motorB;
+Servo steeringServo;
+
+size_t lightModeIndex = 0;
+int currentThrottle = 0;
+bool hasCoastBrake = false;
+unsigned long coastBrakeUntil = 0;
+bool hasDirectionLock = false;
+unsigned long directionLockUntil = 0;
+unsigned long lastLoopMs = 0;
+
+void setup() {
+  accelButton.begin(ACCEL_PIN);
+  brakeButton.begin(BRAKE_PIN);
+  reverseButton.begin(REVERSE_PIN);
+  leftButton.begin(LEFT_PIN);
+  rightButton.begin(RIGHT_PIN);
+  lightButton.begin(LIGHT_BUTTON_PIN);
+
+  motorA.begin(MOTOR_A_IN1, MOTOR_A_IN2, MOTOR_A_PWM);
+  motorB.begin(MOTOR_B_IN1, MOTOR_B_IN2, MOTOR_B_PWM);
+
+  pinMode(HEADLIGHT_PWM_PIN, OUTPUT);
+  pinMode(BRAKE_LIGHT_PWM_PIN, OUTPUT);
+  setPwmPercent(HEADLIGHT_PWM_PIN, 0);
+  setPwmPercent(BRAKE_LIGHT_PWM_PIN, 0);
+
+  steeringServo.attach(STEERING_SERVO_PIN);
+  steeringServo.write(STEERING_CENTER);
+
+  lastLoopMs = millis();
+}
+
+void loop() {
+  const unsigned long now = millis();
+  if (now - lastLoopMs < LOOP_DELAY_MS) return;
+  lastLoopMs = now;
+
+  bool accelerating = false, braking = false, reverseHeld = false;
+  bool steeringLeft = false, steeringRight = false;
+  bool lightHeld = false, lightPressed = false, ignored = false;
+
+  accelButton.update(accelerating, ignored);
+  brakeButton.update(braking, ignored);
+  reverseButton.update(reverseHeld, ignored);
+  leftButton.update(steeringLeft, ignored);
+  rightButton.update(steeringRight, ignored);
+  lightButton.update(lightHeld, lightPressed);
+  (void)lightHeld;
+
+  if (lightPressed) {
+    lightModeIndex = (lightModeIndex + 1) % NUM_LIGHT_MODES;
+    setPwmPercent(HEADLIGHT_PWM_PIN, LIGHT_MODES[lightModeIndex]);
+  }
+
+  int targetThrottle = 0;
+  if (braking) {
+    targetThrottle = 0;
+  } else if (accelerating) {
+    targetThrottle = reverseHeld ? -REVERSE_THROTTLE_PERCENT : THROTTLE_PERCENT;
+  }
+
+  const bool crossingZero =
+      (currentThrottle > 0 && targetThrottle < 0) ||
+      (currentThrottle < 0 && targetThrottle > 0);
+  if (crossingZero) targetThrottle = 0;
+
+  const bool isSlowing =
+      (currentThrottle > 0 && targetThrottle < currentThrottle) ||
+      (currentThrottle < 0 && targetThrottle > currentThrottle);
+
+  int step = ACCEL_STEP;
+  if (braking) step = BRAKE_STEP;
+  else if (isSlowing) step = DECEL_STEP;
+
+  const int prevThrottle = currentThrottle;
+  if (hasDirectionLock) {
+    if ((long)(directionLockUntil - now) > 0) {
+      currentThrottle = 0;
+    } else {
+      hasDirectionLock = false;
+      currentThrottle = stepToward(currentThrottle, targetThrottle, step);
+    }
+  } else {
+    currentThrottle = stepToward(currentThrottle, targetThrottle, step);
+  }
+
+  if (prevThrottle != 0 && currentThrottle == 0 && crossingZero) {
+    hasDirectionLock = true;
+    directionLockUntil = now + ZERO_CROSS_PAUSE_MS;
+  }
+
+  applyThrottle(motorA, motorB, currentThrottle);
+
+  if (braking) {
+    hasCoastBrake = false;
+    setPwmPercent(BRAKE_LIGHT_PWM_PIN, BRAKE_LIGHT_PERCENT);
+  } else if (isSlowing && abs(currentThrottle) >= 10) {
+    hasCoastBrake = true;
+    coastBrakeUntil = now + BRAKE_COAST_MS;
+    setPwmPercent(BRAKE_LIGHT_PWM_PIN, BRAKE_LIGHT_PERCENT);
+  } else if (prevThrottle != 0 && currentThrottle == 0) {
+    hasCoastBrake = true;
+    coastBrakeUntil = now + BRAKE_COAST_MS;
+    setPwmPercent(BRAKE_LIGHT_PWM_PIN, BRAKE_LIGHT_PERCENT);
+  } else if (hasCoastBrake && (long)(coastBrakeUntil - now) > 0) {
+    setPwmPercent(BRAKE_LIGHT_PWM_PIN, BRAKE_LIGHT_PERCENT);
+  } else {
+    hasCoastBrake = false;
+    setPwmPercent(BRAKE_LIGHT_PWM_PIN, 0);
+  }
+
+  if (steeringLeft && !steeringRight) {
+    steeringServo.write(STEERING_LEFT);
+  } else if (steeringRight && !steeringLeft) {
+    steeringServo.write(STEERING_RIGHT);
+  } else {
+    steeringServo.write(STEERING_CENTER);
+  }
+}`;
+
+    document.getElementById("arduinoCodeBlock").textContent = ARDUINO_SKETCH;
+
+    // Copy Code button using execCommand fallback for iFrame safety
+    document.getElementById("copyCodeBtn").addEventListener("click", function () {
+      const ta = document.createElement("textarea");
+      ta.value = ARDUINO_SKETCH;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        this.textContent = "Copied!";
+        setTimeout(() => { this.textContent = "Copy Code"; }, 1600);
+      } catch (e) {
+        this.textContent = "Select & Copy";
+      }
+      document.body.removeChild(ta);
+    });
+
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+        });
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+        document.getElementById("view-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "sim") resizeCanvas();
+      });
+    });
+
+    // =========================================================================
+    // Exact Arduino Constants & Simulator State
+    // =========================================================================
+    const THROTTLE_PERCENT = 65;
+    const REVERSE_THROTTLE_PERCENT = 45;
+    const STEERING_CENTER = 90;
+    const STEERING_LEFT = 55;
+    const STEERING_RIGHT = 125;
+
+    const LOOP_DELAY_MS = 20;
+    const ACCEL_STEP = 3;
+    const DECEL_STEP = 2;
+    const BRAKE_STEP = 8;
+    const ZERO_CROSS_PAUSE_MS = 60;
+
+    const LIGHT_MODES = [0, 20, 100];
+    const LIGHT_MODE_NAMES = ["OFF", "DIM", "BRIGHT"];
+    const BRAKE_LIGHT_PERCENT = 100;
+    const BRAKE_COAST_MS = 350;
+
+    const inputs = {
+      accel: false,
+      brake: false,
+      reverse: false,
+      left: false,
+      right: false
+    };
+
+    let lightModeIndex = 0;
+    let currentThrottle = 0;
+    let servoAngle = STEERING_CENTER;
+    let headlightPercent = 0;
+    let brakeLightPercent = 0;
+    let hasCoastBrake = false;
+    let coastBrakeUntil = 0;
+    let hasDirectionLock = false;
+    let directionLockUntil = 0;
+    let lastTickMs = performance.now();
+
+    // Car 2D world position
+    const car = {
+      x: 0,
+      y: 0,
+      angle: -Math.PI / 2, // facing up
+      wheelAngle: 0
+    };
+
+    function resetCar() {
+      car.x = 0;
+      car.y = 0;
+      car.angle = -Math.PI / 2;
+      car.wheelAngle = 0;
+      currentThrottle = 0;
+      hasCoastBrake = false;
+      hasDirectionLock = false;
+    }
+
+    document.getElementById("resetPosBtn").addEventListener("click", resetCar);
+
+    function stepToward(current, target, step) {
+      if (current < target) return Math.min(target, current + step);
+      if (current > target) return Math.max(target, current - step);
+      return target;
+    }
+
+    function cycleLights() {
+      lightModeIndex = (lightModeIndex + 1) % LIGHT_MODES.length;
+      headlightPercent = LIGHT_MODES[lightModeIndex];
+      const lightBtn = document.getElementById("btn-light");
+      const sub = document.getElementById("light-btn-sub");
+      lightBtn.classList.remove("mode-dim", "mode-bright");
+      if (lightModeIndex === 1) lightBtn.classList.add("mode-dim");
+      if (lightModeIndex === 2) lightBtn.classList.add("mode-bright");
+      sub.textContent = `${LIGHT_MODE_NAMES[lightModeIndex]} • L`;
+    }
+
+    // Bind tactile buttons (mouse + touch)
+    function bindHoldButton(id, key) {
+      const el = document.getElementById(id);
+      const down = (e) => {
+        e.preventDefault();
+        inputs[key] = true;
+        el.classList.add("pressed");
+      };
+      const up = (e) => {
+        if (e) e.preventDefault();
+        inputs[key] = false;
+        el.classList.remove("pressed");
+      };
+      el.addEventListener("pointerdown", down);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointerleave", up);
+      el.addEventListener("pointercancel", up);
+    }
+
+    bindHoldButton("btn-accel", "accel");
+    bindHoldButton("btn-brake", "brake");
+    bindHoldButton("btn-reverse", "reverse");
+    bindHoldButton("btn-left", "left");
+    bindHoldButton("btn-right", "right");
+
+    document.getElementById("btn-light").addEventListener("click", cycleLights);
+
+    // Keyboard controls
+    const keyMap = {
+      "KeyW": ["accel", "btn-accel"],
+      "ArrowUp": ["accel", "btn-accel"],
+      "KeyS": ["brake", "btn-brake"],
+      "ArrowDown": ["brake", "btn-brake"],
+      "KeyR": ["reverse", "btn-reverse"],
+      "KeyA": ["left", "btn-left"],
+      "ArrowLeft": ["left", "btn-left"],
+      "KeyD": ["right", "btn-right"],
+      "ArrowRight": ["right", "btn-right"]
+    };
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "KeyL" && !e.repeat) {
+        cycleLights();
+        return;
+      }
+      const mapped = keyMap[e.code];
+      if (mapped) {
+        if (e.code.startsWith("Arrow")) e.preventDefault();
+        inputs[mapped[0]] = true;
+        document.getElementById(mapped[1]).classList.add("pressed");
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const mapped = keyMap[e.code];
+      if (mapped) {
+        inputs[mapped[0]] = false;
+        document.getElementById(mapped[1]).classList.remove("pressed");
+      }
+    });
+
+    // =========================================================================
+    // Canvas Setup & Rendering
+    // =========================================================================
+    const canvas = document.getElementById("trackCanvas");
+    const ctx = canvas.getContext("2d");
+    let viewW = 640;
+    let viewH = 400;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = Math.max(1, Math.floor(rect.width));
+      viewH = Math.max(1, Math.floor(rect.height));
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    // =========================================================================
+    // Exact 20ms Arduino Loop Logic
+    // =========================================================================
+    function runArduinoTick(now) {
+      let targetThrottle = 0;
+      if (inputs.brake) {
+        targetThrottle = 0;
+      } else if (inputs.accel) {
+        targetThrottle = inputs.reverse ? -REVERSE_THROTTLE_PERCENT : THROTTLE_PERCENT;
+      }
+
+      const crossingZero =
+        (currentThrottle > 0 && targetThrottle < 0) ||
+        (currentThrottle < 0 && targetThrottle > 0);
+      if (crossingZero) targetThrottle = 0;
+
+      const isSlowing =
+        (currentThrottle > 0 && targetThrottle < currentThrottle) ||
+        (currentThrottle < 0 && targetThrottle > currentThrottle);
+
+      let step = ACCEL_STEP;
+      if (inputs.brake) step = BRAKE_STEP;
+      else if (isSlowing) step = DECEL_STEP;
+
+      const prevThrottle = currentThrottle;
+      if (hasDirectionLock) {
+        if (directionLockUntil - now > 0) {
+          currentThrottle = 0;
+        } else {
+          hasDirectionLock = false;
+          currentThrottle = stepToward(currentThrottle, targetThrottle, step);
+        }
+      } else {
+        currentThrottle = stepToward(currentThrottle, targetThrottle, step);
+      }
+
+      if (prevThrottle !== 0 && currentThrottle === 0 && crossingZero) {
+        hasDirectionLock = true;
+        directionLockUntil = now + ZERO_CROSS_PAUSE_MS;
+      }
+
+      // Brake lights
+      if (inputs.brake) {
+        hasCoastBrake = false;
+        brakeLightPercent = BRAKE_LIGHT_PERCENT;
+      } else if (isSlowing && Math.abs(currentThrottle) >= 10) {
+        hasCoastBrake = true;
+        coastBrakeUntil = now + BRAKE_COAST_MS;
+        brakeLightPercent = BRAKE_LIGHT_PERCENT;
+      } else if (prevThrottle !== 0 && currentThrottle === 0) {
+        hasCoastBrake = true;
+        coastBrakeUntil = now + BRAKE_COAST_MS;
+        brakeLightPercent = BRAKE_LIGHT_PERCENT;
+      } else if (hasCoastBrake && coastBrakeUntil - now > 0) {
+        brakeLightPercent = BRAKE_LIGHT_PERCENT;
+      } else {
+        hasCoastBrake = false;
+        brakeLightPercent = 0;
+      }
+
+      // Steering servo
+      if (inputs.left && !inputs.right) {
+        servoAngle = STEERING_LEFT;
+      } else if (inputs.right && !inputs.left) {
+        servoAngle = STEERING_RIGHT;
+      } else {
+        servoAngle = STEERING_CENTER;
+      }
+
+      updateTelemetryUI();
+    }
+
+    function updateTelemetryUI() {
+      // Signed Throttle
+      document.getElementById("tel-throttle").textContent = `${currentThrottle > 0 ? "+" : ""}${currentThrottle}%`;
+      const bar = document.getElementById("throttle-bar");
+      if (currentThrottle >= 0) {
+        bar.style.left = "50%";
+        bar.style.width = `${currentThrottle / 2}%`;
+        bar.style.background = "var(--accent-green)";
+      } else {
+        const w = Math.abs(currentThrottle) / 2;
+        bar.style.left = `${50 - w}%`;
+        bar.style.width = `${w}%`;
+        bar.style.background = "var(--accent-amber)";
+      }
+
+      // Motor PWM & Direction
+      const duty = Math.floor((Math.abs(currentThrottle) * 255) / 100);
+      const isFwd = currentThrottle > 0;
+      const isRev = currentThrottle < 0;
+
+      document.getElementById("tel-ma-pwm").textContent = `${duty} / 255`;
+      document.getElementById("tel-mb-pwm").textContent = `${duty} / 255`;
+
+      const setPin = (id, label, high) => {
+        const el = document.getElementById(id);
+        el.textContent = `${label}: ${high ? "HIGH" : "LOW"}`;
+        el.classList.toggle("high", high);
+      };
+      setPin("pin-ma-in1", "D2 IN1", isFwd);
+      setPin("pin-ma-in2", "D4 IN2", isRev);
+      setPin("pin-mb-in1", "D7 IN1", isFwd);
+      setPin("pin-mb-in2", "D8 IN2", isRev);
+
+      // Servo
+      const dirLabel = servoAngle < 90 ? "LEFT" : servoAngle > 90 ? "RIGHT" : "CENTER";
+      document.getElementById("tel-servo").textContent = `${servoAngle}° (${dirLabel})`;
+
+      // Lights
+      document.getElementById("tel-head").textContent = `${headlightPercent}%`;
+      document.getElementById("tel-brake").textContent = `${brakeLightPercent}%`;
+
+      const dotHead = document.getElementById("dot-head");
+      dotHead.style.background = headlightPercent === 0 ? "#273244" : headlightPercent === 20 ? "#eab308" : "#fef08a";
+      dotHead.style.boxShadow = headlightPercent === 0 ? "none" : headlightPercent === 20 ? "0 0 8px rgba(234,179,8,0.6)" : "0 0 12px rgba(254,240,138,0.9)";
+
+      const dotBrake = document.getElementById("dot-brake");
+      dotBrake.style.background = brakeLightPercent > 0 ? "#ef4444" : "#273244";
+      dotBrake.style.boxShadow = brakeLightPercent > 0 ? "0 0 10px rgba(239,68,68,0.85)" : "none";
+
+      // Status Pill & Gear
+      const pill = document.getElementById("status-pill");
+      const gear = document.getElementById("hud-gear");
+      pill.classList.remove("braking", "lock");
+      if (hasDirectionLock) {
+        pill.textContent = "ZERO-CROSS LOCK";
+        pill.classList.add("lock");
+        gear.textContent = "N";
+      } else if (inputs.brake) {
+        pill.textContent = "BRAKING";
+        pill.classList.add("braking");
+        gear.textContent = currentThrottle > 0 ? "D" : currentThrottle < 0 ? "R" : "N";
+      } else if (currentThrottle > 0) {
+        pill.textContent = "FORWARD";
+        gear.textContent = "D";
+      } else if (currentThrottle < 0) {
+        pill.textContent = "REVERSE";
+        gear.textContent = "R";
+      } else {
+        pill.textContent = "IDLE";
+        gear.textContent = "N";
+      }
+    }
+
+    // =========================================================================
+    // Animation Loop
+    // =========================================================================
+    function drawTrackAndCar(dt) {
+      // Smoothly interpolate visual front wheel steering angle
+      const targetWheel = ((servoAngle - 90) * Math.PI) / 180 * 0.72;
+      car.wheelAngle += (targetWheel - car.wheelAngle) * Math.min(1, dt * 14);
+
+      // Update car kinematics
+      const speedPx = currentThrottle * 3.1; // px/s
+      if (Math.abs(speedPx) > 0.5) {
+        const turnRate = car.wheelAngle * (speedPx / 62);
+        car.angle += turnRate * dt;
+        car.x += Math.cos(car.angle) * speedPx * dt;
+        car.y += Math.sin(car.angle) * speedPx * dt;
+      }
+
+      // Wrap-free infinite grid offset centered on car
+      ctx.clearRect(0, 0, viewW, viewH);
+      ctx.fillStyle = "#0d131c";
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const gridSize = 48;
+      const offsetX = ((-car.x % gridSize) + gridSize) % gridSize;
+      const offsetY = ((-car.y % gridSize) + gridSize) % gridSize;
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = offsetX; x < viewW; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, viewH);
+      }
+      for (let y = offsetY; y < viewH; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(viewW, y);
+      }
+      ctx.stroke();
+
+      // Draw Car centered on canvas
+      ctx.save();
+      ctx.translate(viewW / 2, viewH / 2);
+      ctx.rotate(car.angle);
+
+      // Headlight Beams
+      if (headlightPercent > 0) {
+        const alpha = headlightPercent === 20 ? 0.24 : 0.48;
+        const beamLen = headlightPercent === 20 ? 110 : 195;
+        const grad = ctx.createLinearGradient(34, 0, 34 + beamLen, 0);
+        grad.addColorStop(0, `rgba(254, 249, 195, ${alpha})`);
+        grad.addColorStop(1, "rgba(254, 249, 195, 0)");
+
+        ctx.fillStyle = grad;
+        [-14, 14].forEach((wy) => {
+          ctx.beginPath();
+          ctx.moveTo(34, wy - 4);
+          ctx.lineTo(34 + beamLen, wy - beamLen * 0.28);
+          ctx.lineTo(34 + beamLen, wy + beamLen * 0.28);
+          ctx.lineTo(34, wy + 4);
+          ctx.closePath();
+          ctx.fill();
+        });
+      }
+
+      // Brake Light Glow
+      if (brakeLightPercent > 0) {
+        [-14, 14].forEach((wy) => {
+          const bGrad = ctx.createRadialGradient(-34, wy, 1, -38, wy, 28);
+          bGrad.addColorStop(0, "rgba(239, 68, 68, 0.9)");
+          bGrad.addColorStop(1, "rgba(239, 68, 68, 0)");
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(-38, wy, 28, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Car Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      roundRect(ctx, -38, -22, 76, 48, 12);
+      ctx.fill();
+
+      // Rear Wheels
+      ctx.fillStyle = "#1e242e";
+      roundRect(ctx, -28, -25, 18, 8, 3); ctx.fill();
+      roundRect(ctx, -28, 17, 18, 8, 3); ctx.fill();
+
+      // Front Steerable Wheels
+      [-21, 21].forEach((wy) => {
+        ctx.save();
+        ctx.translate(20, wy);
+        ctx.rotate(car.wheelAngle);
+        ctx.fillStyle = "#1e242e";
+        roundRect(ctx, -9, -4, 18, 8, 3);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Chassis Body
+      const bodyGrad = ctx.createLinearGradient(-34, 0, 34, 0);
+      bodyGrad.addColorStop(0, "#1e293b");
+      bodyGrad.addColorStop(0.5, "#334155");
+      bodyGrad.addColorStop(1, "#0ea5e9");
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, -34, -19, 68, 38, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Windshield / Roof
+      ctx.fillStyle = "#0f172a";
+      roundRect(ctx, -12, -13, 28, 26, 6);
+      ctx.fill();
+
+      // Headlight Lenses
+      ctx.fillStyle = headlightPercent === 0 ? "#475569" : "#fef08a";
+      roundRect(ctx, 30, -16, 4, 8, 2); ctx.fill();
+      roundRect(ctx, 30, 8, 4, 8, 2); ctx.fill();
+
+      // Brake Light Lenses
+      ctx.fillStyle = brakeLightPercent > 0 ? "#ff4d4d" : "#5c1b1b";
+      roundRect(ctx, -34, -16, 4, 8, 2); ctx.fill();
+      roundRect(ctx, -34, 8, 4, 8, 2); ctx.fill();
+
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    let prevFrameMs = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, (now - prevFrameMs) / 1000);
+      prevFrameMs = now;
+
+      // Step Arduino 20ms loop
+      if (now - lastTickMs >= LOOP_DELAY_MS) {
+        lastTickMs = now;
+        runArduinoTick(now);
+      }
+
+      drawTrackAndCar(dt);
+      requestAnimationFrame(animate);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      updateTelemetryUI();
+      lastTickMs = performance.now();
+      prevFrameMs = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
